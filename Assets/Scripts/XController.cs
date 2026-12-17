@@ -1,0 +1,264 @@
+
+using UnityEngine;
+
+[RequireComponent(typeof(XMovement))]
+[RequireComponent(typeof(XCollision))]
+[RequireComponent(typeof(XDash))]
+[RequireComponent(typeof(XWallMovement))]
+[RequireComponent(typeof(XStateMachine))]
+[RequireComponent(typeof(BoxCollider2D))]
+public class XController : MonoBehaviour
+{
+    private XMovement movement;
+    private XCollision collision;
+    private XDash dash;
+    private XWallMovement wall;
+    private XStateMachine stateMachine;
+    private XHealth health;
+    private XDamageController damageController;
+
+    private float horizontalInput;
+
+    private bool dashPressed;
+
+    private int facingDirection = 1;
+
+    public int FacingDirection => facingDirection;
+
+    private void Awake()
+    {
+        movement = GetComponent<XMovement>();
+        collision = GetComponent<XCollision>();
+        dash = GetComponent<XDash>();
+        wall = GetComponent<XWallMovement>();
+        stateMachine = GetComponent<XStateMachine>();
+        health = GetComponent<XHealth>();
+        damageController = GetComponent<XDamageController>();
+    }
+
+    private void Update()
+    {
+        horizontalInput = Input.GetAxisRaw("Horizontal");
+
+        bool jumpInput = Input.GetKeyDown(KeyCode.Space);
+
+        movement.UpdateJumpTimers(
+            collision.IsGrounded,
+            jumpInput
+        );
+
+        if (Input.GetKeyDown(KeyCode.LeftShift))
+            dashPressed = true;
+
+        if (horizontalInput != 0)
+            facingDirection = horizontalInput > 0 ? 1 : -1;
+    }
+
+    private void FixedUpdate()
+    {
+        float dt = Time.fixedDeltaTime;
+
+        // DEATH
+        if (health != null && health.IsDead)
+        {
+            stateMachine.ChangeState(XState.Dead);
+
+            movement.SetVelocity(Vector2.zero);
+
+            dash.StopDash();
+            dashPressed = false;
+
+            return;
+        }
+
+        // HURT / KNOCKBACK
+        if (damageController != null &&
+            damageController.IsInvulnerable)
+        {
+            movement.ApplyGravity(dt);
+
+            Vector2 hurtVelocity = movement.Velocity;
+
+            collision.Move(ref hurtVelocity, dt);
+
+            movement.SetVelocity(hurtVelocity);
+
+            if (collision.HitWall)
+                movement.StopHorizontal();
+
+            if (collision.HitCeiling ||
+                (collision.IsGrounded && hurtVelocity.y < 0f))
+            {
+                movement.StopVertical();
+            }
+
+            UpdateCharacterState();
+
+            return;
+        }
+
+        // Atualizar detecção das paredes
+        collision.CheckWalls();
+
+        // RESET AIR DASH
+        if (collision.IsGrounded)
+            dash.ResetAirDash();
+
+        // WALL JUMP
+        if (movement.HasBufferedJump &&
+            !collision.IsGrounded &&
+            collision.WallDirection != 0)
+        {
+            dash.StopDash();
+
+            Vector2 wallJumpVelocity = movement.Velocity;
+
+            wall.WallJump(
+                collision.WallDirection,
+                ref wallJumpVelocity
+            );
+
+            movement.SetVelocity(wallJumpVelocity);
+
+            facingDirection = -collision.WallDirection;
+
+            movement.ConsumeJump();
+        }
+
+        // NORMAL JUMP / COYOTE TIME
+        else if (movement.CanConsumeJump())
+        {
+            dash.StopDash();
+
+            movement.Jump();
+
+            movement.ConsumeJump();
+        }
+
+        // DASH INPUT
+        if (dashPressed)
+        {
+            dash.StartDash(
+                facingDirection,
+                collision.IsGrounded
+            );
+        }
+
+        dashPressed = false;
+
+        // DASH MOVEMENT
+        if (dash.IsDashing)
+        {
+            dash.UpdateDash(dt);
+
+            if (dash.IsDashing)
+            {
+                movement.SetHorizontalVelocity(
+                    dash.GetDashVelocity()
+                );
+            }
+        }
+        else
+        {
+            movement.MoveHorizontal(
+                horizontalInput,
+                dt
+            );
+        }
+
+        // WALL SLIDE
+        Vector2 currentVelocity = movement.Velocity;
+
+        wall.UpdateWallSlide(
+            collision.IsGrounded,
+            collision.WallDirection,
+            currentVelocity.y,
+            ref currentVelocity
+        );
+
+        movement.SetVelocity(currentVelocity);
+
+        // GROUND
+        if (collision.IsGrounded &&
+            movement.Velocity.y < 0f)
+        {
+            movement.StopVertical();
+        }
+
+        // GRAVITY
+        movement.ApplyGravity(dt);
+
+        // COLLISION RESOLUTION
+        Vector2 velocity = movement.Velocity;
+
+        collision.Move(ref velocity, dt);
+
+        movement.SetVelocity(velocity);
+
+        if (collision.HitWall)
+        {
+            movement.StopHorizontal();
+
+            dash.StopDash();
+        }
+
+        if (collision.HitCeiling ||
+            (collision.IsGrounded && velocity.y < 0f))
+        {
+            movement.StopVertical();
+        }
+
+        // RESET AIR DASH
+        if (collision.IsGrounded)
+            dash.ResetAirDash();
+
+        // WALL JUMP TIMER
+        wall.UpdateWallJump(dt);
+
+        // CHARACTER STATE
+        UpdateCharacterState();
+    }
+
+    private void UpdateCharacterState()
+    {
+        XState newState;
+
+        if (health != null && health.IsDead)
+        {
+            newState = XState.Dead;
+        }
+        else if (damageController != null &&
+                 damageController.IsInvulnerable)
+        {
+            newState = XState.Hurt;
+        }
+        else if (dash.IsDashing)
+        {
+            newState = XState.Dashing;
+        }
+        else if (wall.IsWallJumping)
+        {
+            newState = XState.WallJumping;
+        }
+        else if (wall.IsWallSliding)
+        {
+            newState = XState.WallSliding;
+        }
+        else if (collision.IsGrounded)
+        {
+            newState = Mathf.Abs(horizontalInput) > 0.01f
+                ? XState.Running
+                : XState.Idle;
+        }
+        else if (movement.Velocity.y > 0f)
+        {
+            newState = XState.Jumping;
+        }
+        else
+        {
+            newState = XState.Falling;
+        }
+
+        stateMachine.ChangeState(newState);
+    }
+}
