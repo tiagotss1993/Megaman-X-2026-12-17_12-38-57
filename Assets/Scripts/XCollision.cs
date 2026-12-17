@@ -11,9 +11,14 @@ public class XCollision : MonoBehaviour
     [SerializeField] private float skinWidth = 0.02f;
     [SerializeField] private float groundCheckDistance = 0.06f;
 
+    [Header("Ladder")]
+    public bool IgnoreGroundWhileClimbing { get; set; }
+
     public bool IsGrounded { get; private set; }
     public bool HitWall { get; private set; }
     public bool HitCeiling { get; private set; }
+
+    public int WallDirection { get; private set; }
 
     private void Awake()
     {
@@ -25,6 +30,7 @@ public class XCollision : MonoBehaviour
     {
         HitWall = false;
         HitCeiling = false;
+        IsGrounded = false;
 
         Vector2 movement = velocity * deltaTime;
 
@@ -33,8 +39,7 @@ public class XCollision : MonoBehaviour
         {
             Bounds bounds = playerCollider.bounds;
 
-            Vector2 size = bounds.size -
-                Vector3.one * skinWidth * 2f;
+            Vector2 size = new Vector2(bounds.size.x, bounds.size.y) - Vector2.one * skinWidth * 2f;
 
             RaycastHit2D hit = Physics2D.BoxCast(
                 bounds.center,
@@ -65,37 +70,44 @@ public class XCollision : MonoBehaviour
         // Vertical movement
         if (Mathf.Abs(movement.y) > 0.0001f)
         {
-            Bounds bounds = playerCollider.bounds;
+            bool ignoreGround =
+                IgnoreGroundWhileClimbing &&
+                movement.y > 0f;
 
-            Vector2 size = bounds.size -
-                Vector3.one * skinWidth * 2f;
-
-            Vector2 direction =
-                Vector2.up * Mathf.Sign(movement.y);
-
-            RaycastHit2D hit = Physics2D.BoxCast(
-                bounds.center,
-                size,
-                0f,
-                direction,
-                Mathf.Abs(movement.y) + skinWidth,
-                groundLayer
-            );
-
-            if (hit.collider != null)
+            if (!ignoreGround)
             {
-                float allowedDistance =
-                    Mathf.Max(0f, hit.distance - skinWidth);
+                Bounds bounds = playerCollider.bounds;
 
-                movement.y =
-                    Mathf.Sign(movement.y) * allowedDistance;
+                Vector2 size = new Vector2(bounds.size.x, bounds.size.y) -
+                    Vector2.one * skinWidth * 2f;
 
-                velocity.y = 0f;
+                Vector2 direction =
+                    Vector2.up * Mathf.Sign(movement.y);
 
-                if (direction.y < 0f)
-                    IsGrounded = true;
-                else
-                    HitCeiling = true;
+                RaycastHit2D hit = Physics2D.BoxCast(
+                    bounds.center,
+                    size,
+                    0f,
+                    direction,
+                    Mathf.Abs(movement.y) + skinWidth,
+                    groundLayer
+                );
+
+                if (hit.collider != null)
+                {
+                    float allowedDistance =
+                        Mathf.Max(0f, hit.distance - skinWidth);
+
+                    movement.y =
+                        Mathf.Sign(movement.y) * allowedDistance;
+
+                    velocity.y = 0f;
+
+                    if (direction.y < 0f)
+                        IsGrounded = true;
+                    else
+                        HitCeiling = true;
+                }
             }
         }
 
@@ -111,8 +123,8 @@ public class XCollision : MonoBehaviour
     {
         Bounds bounds = playerCollider.bounds;
 
-        Vector2 size = bounds.size -
-            Vector3.one * skinWidth * 2f;
+        Vector2 size = new Vector2(bounds.size.x, bounds.size.y) -
+            Vector2.one * skinWidth * 2f;
 
         RaycastHit2D hit = Physics2D.BoxCast(
             bounds.center,
@@ -126,10 +138,6 @@ public class XCollision : MonoBehaviour
         IsGrounded = hit.collider != null;
     }
 
-
-
-    public int WallDirection { get; private set; }
-
     // -1 = parede à esquerda
     //  1 = parede à direita
     //  0 = nenhuma parede
@@ -138,8 +146,8 @@ public class XCollision : MonoBehaviour
     {
         Bounds bounds = playerCollider.bounds;
 
-        Vector2 size = bounds.size -
-            Vector3.one * skinWidth * 2f;
+        Vector2 size = new Vector2(bounds.size.x, bounds.size.y) -
+            Vector2.one * skinWidth * 2f;
 
         RaycastHit2D rightHit = Physics2D.BoxCast(
             bounds.center,
@@ -166,5 +174,4 @@ public class XCollision : MonoBehaviour
         else
             WallDirection = 0;
     }
-
 }

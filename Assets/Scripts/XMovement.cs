@@ -79,6 +79,7 @@ public class XMovement : MonoBehaviour
     {
         Velocity = new Vector2(speed, Velocity.y);
     }
+
     public void SetVelocity(Vector2 velocity)
     {
         Velocity = velocity;
@@ -95,6 +96,9 @@ public class XMovement : MonoBehaviour
             jumpBufferTimer = jumpBufferTime;
         else
             jumpBufferTimer -= Time.deltaTime;
+
+        coyoteTimer = Mathf.Max(0f, coyoteTimer);
+        jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer);
     }
 
     public bool CanConsumeJump()
