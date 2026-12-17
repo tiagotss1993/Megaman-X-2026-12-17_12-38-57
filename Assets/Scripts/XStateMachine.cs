@@ -11,7 +11,8 @@ public enum XState
     WallSliding,
     WallJumping,
     Hurt,
-    Dead
+    Dead,
+    Ladder
 }
 
 public class XStateMachine : MonoBehaviour

@@ -24,6 +24,18 @@ public class XController : MonoBehaviour
     private int facingDirection = 1;
 
     public int FacingDirection => facingDirection;
+    public float VerticalInput => verticalInput;
+
+    [Header("Ladder")]
+    [SerializeField] private LayerMask ladderLayer;
+    [SerializeField] private float ladderSpeed = 3f;
+    [SerializeField] private float ladderCenterSpeed = 8f;
+    [SerializeField] private float ladderExitSpeed = 5f;
+
+    private BoxCollider2D playerCollider;
+    private XLadder currentLadder;
+    private bool isClimbing;
+    private float verticalInput;
 
     private void Awake()
     {
@@ -34,11 +46,13 @@ public class XController : MonoBehaviour
         stateMachine = GetComponent<XStateMachine>();
         health = GetComponent<XHealth>();
         damageController = GetComponent<XDamageController>();
+        playerCollider = GetComponent<BoxCollider2D>();
     }
 
     private void Update()
     {
         horizontalInput = Input.GetAxisRaw("Horizontal");
+        verticalInput = Input.GetAxisRaw("Vertical");
 
         bool jumpInput = Input.GetKeyDown(KeyCode.Space);
 
@@ -71,6 +85,11 @@ public class XController : MonoBehaviour
             return;
         }
 
+        UpdateLadderDetection();
+
+        if (HandleLadderMovement(Time.fixedDeltaTime))
+            return;
+
         // HURT / KNOCKBACK
         if (damageController != null &&
             damageController.IsInvulnerable)
@@ -79,9 +98,32 @@ public class XController : MonoBehaviour
 
             Vector2 hurtVelocity = movement.Velocity;
 
-            collision.Move(ref hurtVelocity, dt);
+         //   collision.Move(ref hurtVelocity, dt);
+         //   movement.SetVelocity(hurtVelocity);
 
+            collision.Move(ref hurtVelocity, dt);
             movement.SetVelocity(hurtVelocity);
+
+            // Sai automaticamente pelo topo da escada.
+            if (verticalInput > 0.1f && collision.HitCeiling)
+            {
+                isClimbing = false;
+                currentLadder = null;
+                movement.StopVertical();
+                return ;
+            }
+
+            // Sai automaticamente pela base da escada.
+            if (verticalInput < -0.1f && collision.IsGrounded)
+            {
+                isClimbing = false;
+                currentLadder = null;
+                movement.StopVertical();
+                return ;
+            }
+
+
+
 
             if (collision.HitWall)
                 movement.StopHorizontal();
@@ -260,5 +302,105 @@ public class XController : MonoBehaviour
         }
 
         stateMachine.ChangeState(newState);
+    }
+
+    private void UpdateLadderDetection()
+    {
+        Bounds playerBounds = playerCollider.bounds;
+
+        Collider2D ladderHit = Physics2D.OverlapBox(
+            playerBounds.center,
+            playerBounds.size,
+            0f,
+            ladderLayer
+        );
+
+        currentLadder = ladderHit != null
+            ? ladderHit.GetComponent<XLadder>()
+            : null;
+
+        if (isClimbing && currentLadder == null)
+        {
+            isClimbing = false;
+        }
+
+        if (!isClimbing &&
+            currentLadder != null &&
+            Mathf.Abs(verticalInput) > 0.01f)
+        {
+            isClimbing = true;
+
+            dash.StopDash();
+            dashPressed = false;
+
+            movement.SetVelocity(Vector2.zero);
+        }
+    }
+
+    private bool HandleLadderMovement(float deltaTime)
+    {
+        if (!isClimbing)
+            return false;
+
+        if (currentLadder == null)
+        {
+            isClimbing = false;
+            return false;
+        }
+
+        // Jump to leave the ladder
+        if (movement.HasBufferedJump)
+        {
+            isClimbing = false;
+            currentLadder = null;
+
+            dash.StopDash();
+
+            movement.Jump();
+            movement.ConsumeJump();
+
+            return false;
+        }
+
+        // Exit ladder horizontally
+        if (Mathf.Abs(horizontalInput) > 0.1f)
+        {
+            isClimbing = false;
+            currentLadder = null;
+
+            movement.SetVelocity(new Vector2(
+                horizontalInput * ladderExitSpeed,
+                0f
+            ));
+
+            return false;
+        }
+
+        // Centraliza o personagem na escada.
+        float ladderCenterX = currentLadder.Bounds.center.x;
+
+        Vector3 position = transform.position;
+
+        position.x = Mathf.MoveTowards(
+            position.x,
+            ladderCenterX,
+            ladderCenterSpeed * deltaTime
+        );
+
+        transform.position = position;
+
+        // Movimento vertical sem gravidade.
+        Vector2 velocity = new Vector2(
+            0f,
+            verticalInput * ladderSpeed
+        );
+
+        collision.Move(ref velocity, deltaTime);
+
+        movement.SetVelocity(velocity);
+
+        stateMachine.ChangeState(XState.Ladder);
+
+        return true;
     }
 }

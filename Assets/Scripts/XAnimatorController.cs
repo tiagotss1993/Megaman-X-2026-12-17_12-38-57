@@ -19,9 +19,14 @@ public class XAnimationController : MonoBehaviour
     [SerializeField] private string wallSlideAnimation = "WallSlide";
     [SerializeField] private string wallJumpAnimation = "WallJump";
     [SerializeField] private string hurtAnimation = "Hurt";
+    [SerializeField] private string ladderAnimation = "Ladder";
+    [SerializeField] private string ladderIdleAnimation = "LadderIdle";
 
     private Animator animator;
+
     private XState lastState;
+    private string lastAnimation;
+
     private bool initialized;
 
     private void Awake()
@@ -52,7 +57,6 @@ public class XAnimationController : MonoBehaviour
         if (spriteRenderer == null || controller == null)
             return;
 
-        // Assumes the original sprite faces right.
         spriteRenderer.flipX =
             controller.FacingDirection < 0;
     }
@@ -64,10 +68,24 @@ public class XAnimationController : MonoBehaviour
 
         XState currentState = stateMachine.CurrentState;
 
-        if (initialized && currentState == lastState)
-            return;
+        string animationName;
 
-        string animationName = GetAnimationName(currentState);
+        if (currentState == XState.Ladder)
+        {
+            animationName =
+                Mathf.Abs(controller.VerticalInput) > 0.01f
+                ? ladderAnimation
+                : ladderIdleAnimation;
+        }
+        else
+        {
+            animationName = GetAnimationName(currentState);
+        }
+
+        if (initialized &&
+            currentState == lastState &&
+            animationName == lastAnimation)
+            return;
 
         if (string.IsNullOrEmpty(animationName))
             return;
@@ -80,12 +98,15 @@ public class XAnimationController : MonoBehaviour
             Debug.LogWarning(
                 "Animation not found: " + animationName
             );
+
             return;
         }
 
         animator.Play(animationHash, 0, 0f);
 
         lastState = currentState;
+        lastAnimation = animationName;
+
         initialized = true;
     }
 
@@ -113,8 +134,12 @@ public class XAnimationController : MonoBehaviour
 
             case XState.WallJumping:
                 return wallJumpAnimation;
+
             case XState.Hurt:
                 return hurtAnimation;
+
+            case XState.Ladder:
+                return ladderAnimation;
 
             case XState.Dead:
                 return "Dead";
