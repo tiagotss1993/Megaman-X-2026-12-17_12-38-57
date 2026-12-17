@@ -70,9 +70,7 @@ public class XCollision : MonoBehaviour
         // Vertical movement
         if (Mathf.Abs(movement.y) > 0.0001f)
         {
-            bool ignoreGround =
-                IgnoreGroundWhileClimbing &&
-                movement.y > 0f;
+            bool ignoreGround = IgnoreGroundWhileClimbing;// && movement.y > 0f;
 
             if (!ignoreGround)
             {
