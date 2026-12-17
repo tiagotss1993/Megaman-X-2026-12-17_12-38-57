@@ -190,15 +190,29 @@ public class XController : MonoBehaviour
         dashPressed = false;
 
         // DASH MOVEMENT
+        bool airDashing = dash.IsDashing && dash.IsAirDashing;
+
         if (dash.IsDashing)
         {
             dash.UpdateDash(dt);
 
             if (dash.IsDashing)
             {
-                movement.SetHorizontalVelocity(
-                    dash.GetDashVelocity()
-                );
+                if (dash.IsAirDashing)
+                {
+                    // DASH AÉREO: movimento em linha reta.
+                    movement.SetVelocity(new Vector2(
+                        dash.GetDashVelocity(),
+                        0f
+                    ));
+                }
+                else
+                {
+                    // DASH TERRESTRE.
+                    movement.SetHorizontalVelocity(
+                        dash.GetDashVelocity()
+                    );
+                }
             }
         }
         else
@@ -210,17 +224,20 @@ public class XController : MonoBehaviour
         }
 
         // WALL SLIDE
-        Vector2 currentVelocity = movement.Velocity;
+        if (!dash.IsAirDashing)
+        {
+            Vector2 currentVelocity = movement.Velocity;
 
-        wall.UpdateWallSlide(
-            collision.IsGrounded,
-            collision.WallDirection,
-            horizontalInput,
-            currentVelocity.y,
-            ref currentVelocity
-        );
+            wall.UpdateWallSlide(
+                collision.IsGrounded,
+                collision.WallDirection,
+                horizontalInput,
+                currentVelocity.y,
+                ref currentVelocity
+            );
 
-        movement.SetVelocity(currentVelocity);
+            movement.SetVelocity(currentVelocity);
+        }
 
         // GROUND
         if (collision.IsGrounded &&
@@ -230,7 +247,8 @@ public class XController : MonoBehaviour
         }
 
         // GRAVITY
-        movement.ApplyGravity(dt);
+        if (!dash.IsAirDashing)
+            movement.ApplyGravity(dt);
 
         // COLLISION RESOLUTION
         Vector2 velocity = movement.Velocity;
@@ -326,7 +344,7 @@ public class XController : MonoBehaviour
             : null;
 
         if (isClimbing && currentLadder == null)
-            isClimbing = false;
+            ExitLadder();
         ////if (detectedLadder != null)
         //{
         //    currentLadder = detectedLadder;
@@ -334,7 +352,7 @@ public class XController : MonoBehaviour
         //else if (!isClimbing)
         //{
         //    currentLadder = null;
-    //}
+        //}
 
         // START CLIMBING
         if (!isClimbing &&
@@ -445,6 +463,12 @@ public class XController : MonoBehaviour
     // EXIT LADDER AND RESTORE COLLISIONS
     private void ExitLadder()
     {
+        if (isClimbing)
+        {
+            // Recupera o dash aéreo ao sair da escada.
+            dash.ResetAirDash();
+        }
+
         isClimbing = false;
 
         currentLadder = null;

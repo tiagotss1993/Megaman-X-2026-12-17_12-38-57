@@ -12,10 +12,19 @@ public class XWallMovement : MonoBehaviour
     [SerializeField] private float wallJumpVerticalForce = 11f;
     [SerializeField] private float wallJumpStateDuration = 0.18f;
 
+    [Header("Dash Reset")]
+    [SerializeField] private XDash dash;
+
     public bool IsWallSliding { get; private set; }
     public bool IsWallJumping { get; private set; }
 
     private float wallJumpTimer;
+
+    private void Awake()
+    {
+        if (dash == null)
+            dash = GetComponent<XDash>();
+    }
 
     public void UpdateWallSlide(
         bool grounded,
@@ -24,7 +33,8 @@ public class XWallMovement : MonoBehaviour
         float verticalVelocity,
         ref Vector2 velocity)
     {
-        // Só desliza se estiver pressionando contra a parede.
+        bool wasWallSliding = IsWallSliding;
+
         bool pressingAgainstWall =
             wallDirection != 0 &&
             horizontalInput * wallDirection > wallInputThreshold;
@@ -33,6 +43,12 @@ public class XWallMovement : MonoBehaviour
             !grounded &&
             pressingAgainstWall &&
             verticalVelocity < 0f;
+
+        // Restaura o dash somente quando começa um novo wall slide.
+        if (IsWallSliding && !wasWallSliding)
+        {
+            dash?.ResetAirDash();
+        }
 
         if (IsWallSliding)
         {
