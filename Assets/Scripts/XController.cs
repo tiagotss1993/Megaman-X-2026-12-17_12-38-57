@@ -215,6 +215,7 @@ public class XController : MonoBehaviour
         wall.UpdateWallSlide(
             collision.IsGrounded,
             collision.WallDirection,
+            horizontalInput,
             currentVelocity.y,
             ref currentVelocity
         );

@@ -5,6 +5,7 @@ public class XWallMovement : MonoBehaviour
 {
     [Header("Wall Slide")]
     [SerializeField] private float wallSlideSpeed = 2.5f;
+    [SerializeField] private float wallInputThreshold = 0.1f;
 
     [Header("Wall Jump")]
     [SerializeField] private float wallJumpHorizontalForce = 8f;
@@ -19,19 +20,27 @@ public class XWallMovement : MonoBehaviour
     public void UpdateWallSlide(
         bool grounded,
         int wallDirection,
+        float horizontalInput,
         float verticalVelocity,
         ref Vector2 velocity)
     {
+        // Só desliza se estiver pressionando contra a parede.
+        bool pressingAgainstWall =
+            wallDirection != 0 &&
+            horizontalInput * wallDirection > wallInputThreshold;
+
         IsWallSliding =
             !grounded &&
-            wallDirection != 0 &&
+            pressingAgainstWall &&
             verticalVelocity < 0f;
 
         if (IsWallSliding)
+        {
             velocity.y = Mathf.Max(
                 velocity.y,
                 -wallSlideSpeed
             );
+        }
     }
 
     public void WallJump(
@@ -43,6 +52,7 @@ public class XWallMovement : MonoBehaviour
 
         IsWallSliding = false;
         IsWallJumping = true;
+
         wallJumpTimer = wallJumpStateDuration;
 
         velocity = new Vector2(
