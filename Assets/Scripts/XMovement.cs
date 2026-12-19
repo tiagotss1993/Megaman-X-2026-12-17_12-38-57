@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class XMovement : MonoBehaviour
@@ -13,6 +12,13 @@ public class XMovement : MonoBehaviour
     public float gravity = 35f;
     public float maxFallSpeed = 22f;
 
+    [Header("Multi Jump")]
+    [Min(1)]
+    public int jumpMax = 1;
+
+    [SerializeField]
+    private int jumpCount = 0;
+
     [Header("Jump Assistance")]
     [SerializeField] private float coyoteTime = 0.12f;
     [SerializeField] private float jumpBufferTime = 0.12f;
@@ -20,8 +26,20 @@ public class XMovement : MonoBehaviour
     private float coyoteTimer;
     private float jumpBufferTimer;
 
+    private bool wasGrounded;
+
     public Vector2 Velocity { get; private set; }
+
     public bool HasBufferedJump => jumpBufferTimer > 0f;
+
+    public int JumpCount => jumpCount;
+
+    public int RemainingJumps =>
+        Mathf.Max(0, jumpMax - jumpCount);
+
+    // =====================================
+    // HORIZONTAL MOVEMENT
+    // =====================================
 
     public void MoveHorizontal(float input, float deltaTime)
     {
@@ -49,10 +67,35 @@ public class XMovement : MonoBehaviour
         }
     }
 
+    // =====================================
+    // JUMP
+    // =====================================
+
     public void Jump()
     {
-        Velocity = new Vector2(Velocity.x, jumpForce);
+        if (jumpCount >= jumpMax)
+            return;
+
+        Velocity = new Vector2(
+            Velocity.x,
+            jumpForce
+        );
+
+        jumpCount++;
     }
+
+    // =====================================
+    // RESET JUMP
+    // =====================================
+
+    public void ResetJumpCount()
+    {
+        jumpCount = 0;
+    }
+
+    // =====================================
+    // GRAVITY
+    // =====================================
 
     public void ApplyGravity(float deltaTime)
     {
@@ -65,19 +108,32 @@ public class XMovement : MonoBehaviour
         );
     }
 
+    // =====================================
+    // STOP MOVEMENT
+    // =====================================
+
     public void StopHorizontal()
     {
-        Velocity = new Vector2(0f, Velocity.y);
+        Velocity = new Vector2(
+            0f,
+            Velocity.y
+        );
     }
 
     public void StopVertical()
     {
-        Velocity = new Vector2(Velocity.x, 0f);
+        Velocity = new Vector2(
+            Velocity.x,
+            0f
+        );
     }
 
     public void SetHorizontalVelocity(float speed)
     {
-        Velocity = new Vector2(speed, Velocity.y);
+        Velocity = new Vector2(
+            speed,
+            Velocity.y
+        );
     }
 
     public void SetVelocity(Vector2 velocity)
@@ -85,26 +141,70 @@ public class XMovement : MonoBehaviour
         Velocity = velocity;
     }
 
-    public void UpdateJumpTimers(bool isGrounded, bool jumpPressed)
+    // =====================================
+    // JUMP TIMERS
+    // =====================================
+
+    public void UpdateJumpTimers(
+        bool isGrounded,
+        bool jumpPressed)
     {
+        // Resetar os saltos ao tocar no chão.
         if (isGrounded)
+        {
+            ResetJumpCount();
             coyoteTimer = coyoteTime;
+        }
         else
+        {
             coyoteTimer -= Time.deltaTime;
 
+            // Se saiu da plataforma sem pular,
+            // considera o primeiro salto utilizado
+            // quando o Coyote Time terminar.
+            if (coyoteTimer <= 0f && jumpCount == 0)
+                jumpCount = 1;
+        }
+
+        // Armazenar o comando de pulo.
         if (jumpPressed)
+        {
             jumpBufferTimer = jumpBufferTime;
+        }
         else
+        {
             jumpBufferTimer -= Time.deltaTime;
+        }
 
         coyoteTimer = Mathf.Max(0f, coyoteTimer);
         jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer);
+
+        wasGrounded = isGrounded;
     }
+
+    // =====================================
+    // CAN JUMP
+    // =====================================
 
     public bool CanConsumeJump()
     {
-        return coyoteTimer > 0f && jumpBufferTimer > 0f;
+        if (jumpBufferTimer <= 0f)
+            return false;
+
+        if (jumpCount >= jumpMax)
+            return false;
+
+        // Primeiro salto no chão ou Coyote Time.
+        if (jumpCount == 0)
+            return coyoteTimer > 0f;
+
+        // Saltos adicionais no ar.
+        return true;
     }
+
+    // =====================================
+    // CONSUME JUMP
+    // =====================================
 
     public void ConsumeJump()
     {

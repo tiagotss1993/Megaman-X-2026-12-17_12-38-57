@@ -23,6 +23,7 @@ public class XController : MonoBehaviour
     private bool dashPressed;
 
     private int facingDirection = 1;
+    private bool ladderExitLock;
 
     public int FacingDirection => facingDirection;
     public float VerticalInput => verticalInput;
@@ -31,11 +32,13 @@ public class XController : MonoBehaviour
     [SerializeField] private LayerMask ladderLayer;
     [SerializeField] private float ladderSpeed = 3f;
     [SerializeField] private float ladderCenterSpeed = 8f;
-    [SerializeField] private float ladderExitSpeed = 5f;
+    //[SerializeField] private float ladderExitSpeed = 5f;
 
     private BoxCollider2D playerCollider;
     private XLadder currentLadder;
     private bool isClimbing;
+
+    public bool IsClimbing => isClimbing;
 
     private void Awake()
     {
@@ -285,6 +288,12 @@ public class XController : MonoBehaviour
     {
         XState newState;
 
+        if (isClimbing)
+        {
+            stateMachine.ChangeState(XState.Ladder);
+            return;
+        }
+
         if (health != null && health.IsDead)
         {
             newState = XState.Dead;
@@ -327,6 +336,18 @@ public class XController : MonoBehaviour
     // LADDER DETECTION
     private void UpdateLadderDetection()
     {
+        if (isClimbing)
+            return;
+
+        //// Aguarda o jogador soltar o comando vertical.
+        //if (ladderExitLock)
+        //{
+        //    if (Mathf.Abs(verticalInput) <= 0.1f)
+        //        ladderExitLock = false;
+
+        //    return;
+        //}
+
         Bounds playerBounds = playerCollider.bounds;
 
         Collider2D ladderHit = Physics2D.OverlapBox(
@@ -336,48 +357,47 @@ public class XController : MonoBehaviour
             ladderLayer
         );
 
-        //XLadder detectedLadder = ladderHit != null
-        //    ? ladderHit.GetComponentInParent<XLadder>()
-        //    : null;
         currentLadder = ladderHit != null
-            ? ladderHit.GetComponent<XLadder>()
+            ? ladderHit.GetComponentInParent<XLadder>()
             : null;
 
-        if (isClimbing && currentLadder == null)
-            ExitLadder();
-        ////if (detectedLadder != null)
-        //{
-        //    currentLadder = detectedLadder;
-        //}
-        //else if (!isClimbing)
-        //{
-        //    currentLadder = null;
-        //}
-
-        // START CLIMBING
-        if (!isClimbing &&
-            currentLadder != null &&
-            Mathf.Abs(verticalInput) /*> 0.01f*/ != 0)
+        if (currentLadder != null &&
+            Mathf.Abs(verticalInput) > 0.1f)
         {
-            isClimbing = true;
-
-            collision.IgnoreGroundWhileClimbing = true;
-
-            dash.StopDash();
-            dashPressed = false;
-
-            movement.SetVelocity(Vector2.zero);
+            EnterLadder();
         }
+    }
+
+    private void EnterLadder()
+    {
+        if (currentLadder == null)
+            return;
+
+        isClimbing = true;
+
+        collision.IgnoreGroundWhileClimbing = true;
+
+        // Cancela o dash em andamento.
+        dash.StopDash();
+        dashPressed = false;
+
+        // Recupera o dash ao entrar na escada,
+        // igual ao comportamento original.
+        dash.ResetAirDash();
+
+        movement.SetVelocity(Vector2.zero);
+
+        stateMachine.ChangeState(XState.Ladder);
     }
 
     // LADDER MOVEMENT
     private bool HandleLadderMovement(float deltaTime)
     {
         if (!isClimbing)
-        {
-            collision.IgnoreGroundWhileClimbing = false;
             return false;
-        }
+
+        // Descarta o comando de Dash enquanto estiver na escada.
+        dashPressed = false;
 
         if (currentLadder == null)
         {
@@ -385,46 +405,61 @@ public class XController : MonoBehaviour
             return false;
         }
 
-        // JUMP TO LEAVE THE LADDER
+        // =====================================
+        // SAIR DA ESCADA E CAIR
+        // =====================================
+
         if (movement.HasBufferedJump)
         {
-            ExitLadder();
+            ladderExitLock = true;
+
+            dashPressed = false;
 
             dash.StopDash();
 
-            movement.Jump();
+            ExitLadder();
+
+            // Zera a velocidade sem executar o pulo.
+            movement.SetVelocity(Vector2.zero);
+
+            // Consome o comando de pulo.
             movement.ConsumeJump();
 
-            return false;
+            // Entra diretamente no estado de queda.
+            stateMachine.ChangeState(XState.Falling);
+
+            // Impede o processamento dos demais movimentos.
+            return true;
         }
 
-        // EXIT LADDER HORIZONTALLY
-        //if (Mathf.Abs(horizontalInput) > 0.1f)
-        //{
-        //    ExitLadder();
+        Bounds ladderBounds = currentLadder.Bounds;
 
-        //    movement.SetVelocity(new Vector2(
-        //        horizontalInput * ladderExitSpeed,
-        //        0f
-        //    ));
+        // =====================================
+        // CENTRALIZA O PERSONAGEM NA ESCADA
+        // =====================================
 
-        //    return false;
-        //}
+        float ladderCenterX = ladderBounds.center.x;
+        float playerCenterX = playerCollider.bounds.center.x;
 
-        // CENTER X ON THE LADDER
-        float ladderCenterX = currentLadder.Bounds.center.x;
+        float difference = ladderCenterX - playerCenterX;
 
-        Vector3 position = transform.position;
+        if (Mathf.Abs(difference) > 0.01f)
+        {
+            Vector3 position = transform.position;
 
-        position.x = Mathf.MoveTowards(
-            position.x,
-            ladderCenterX,
-            ladderCenterSpeed * deltaTime
-        );
+            position.x += Mathf.MoveTowards(
+                0f,
+                difference,
+                ladderCenterSpeed * deltaTime
+            );
 
-        transform.position = position;
+            transform.position = position;
+        }
 
-        // VERTICAL MOVEMENT WITHOUT GRAVITY
+        // =====================================
+        // MOVIMENTO VERTICAL
+        // =====================================
+
         Vector2 velocity = new Vector2(
             0f,
             verticalInput * ladderSpeed
@@ -432,47 +467,85 @@ public class XController : MonoBehaviour
 
         collision.Move(ref velocity, deltaTime);
 
-        movement.SetVelocity(velocity);
+        movement.SetVelocity(Vector2.zero);
 
-        // EXIT AT THE TOP
-        // X leaves the ladder only after reaching the platform.
-        if (currentLadder == null && verticalInput > 0.1f && collision.IsGrounded)
+        Bounds playerBounds = playerCollider.bounds;
+
+        // =====================================
+        // SAÍDA PELO TOPO
+        // =====================================
+
+        if (verticalInput > 0.01f &&
+            playerBounds.min.y >= ladderBounds.max.y)
+        {
+            Vector3 position = transform.position;
+
+            float feetOffset =
+                transform.position.y - playerBounds.min.y;
+
+            position.y = ladderBounds.max.y + feetOffset;
+
+            transform.position = position;
+
+            collision.CheckGround();
+
+            if (collision.IsGrounded)
+            {
+                ExitLadder();
+
+                movement.SetVelocity(Vector2.zero);
+
+                return true;
+            }
+
+            // Permanece na escada se não houver plataforma.
+            movement.SetVelocity(Vector2.zero);
+
+            stateMachine.ChangeState(XState.Ladder);
+
+            return true;
+        }
+
+        // =====================================
+        // SAÍDA PELA BASE
+        // =====================================
+
+        playerBounds = playerCollider.bounds;
+
+        if (verticalInput < -0.01f &&
+            playerBounds.max.y < ladderBounds.min.y)
         {
             ExitLadder();
 
-            movement.StopVertical();
+            movement.SetVelocity(Vector2.zero);
 
-            return false;
+            stateMachine.ChangeState(XState.Falling);
+
+            return true;
         }
 
-        // EXIT AT THE BASE
-        if (verticalInput < -0.1f && collision.IsGrounded)
-        {
-            ExitLadder();
-
-            movement.StopVertical();
-
-            return false;
-        }
+        // =====================================
+        // CONTINUA NA ESCADA
+        // =====================================
 
         stateMachine.ChangeState(XState.Ladder);
 
         return true;
     }
 
+
     // EXIT LADDER AND RESTORE COLLISIONS
     private void ExitLadder()
     {
-        if (isClimbing)
-        {
-            // Recupera o dash aéreo ao sair da escada.
-            dash.ResetAirDash();
-        }
-
         isClimbing = false;
 
         currentLadder = null;
 
         collision.IgnoreGroundWhileClimbing = false;
+
+        // Descarta qualquer comando de Dash pendente.
+        dashPressed = false;
+
+        dash.StopDash();
     }
 }

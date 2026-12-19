@@ -117,7 +117,7 @@ public class XCollision : MonoBehaviour
         CheckWalls();
     }
 
-    private void CheckGround()
+    public void CheckGround()
     {
         Bounds bounds = playerCollider.bounds;
 

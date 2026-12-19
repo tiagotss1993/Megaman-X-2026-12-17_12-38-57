@@ -18,20 +18,23 @@ public class XWallMovement : MonoBehaviour
     public bool IsWallSliding { get; private set; }
     public bool IsWallJumping { get; private set; }
 
+    private XMovement movement;
     private float wallJumpTimer;
 
     private void Awake()
     {
         if (dash == null)
             dash = GetComponent<XDash>();
+
+        movement = GetComponent<XMovement>();
     }
 
     public void UpdateWallSlide(
-        bool grounded,
-        int wallDirection,
-        float horizontalInput,
-        float verticalVelocity,
-        ref Vector2 velocity)
+    bool grounded,
+    int wallDirection,
+    float horizontalInput,
+    float verticalVelocity,
+    ref Vector2 velocity)
     {
         bool wasWallSliding = IsWallSliding;
 
@@ -44,12 +47,16 @@ public class XWallMovement : MonoBehaviour
             pressingAgainstWall &&
             verticalVelocity < 0f;
 
-        // Restaura o dash somente quando começa um novo wall slide.
+        // Recupera os saltos e dashes aéreos
+        // somente ao iniciar um novo Wall Slide.
         if (IsWallSliding && !wasWallSliding)
         {
             dash?.ResetAirDash();
+
+            movement?.ResetJumpCount();
         }
 
+        // Limita a velocidade de queda na parede.
         if (IsWallSliding)
         {
             velocity.y = Mathf.Max(
